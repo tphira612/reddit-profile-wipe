@@ -1,0 +1,4 @@
+# Leftover test browser profiles from the old .bat version. May hold login cookies. Never commit.
+browser-profile/
+.DS_Store
+Thumbs.db
