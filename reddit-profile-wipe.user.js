@@ -1,7 +1,7 @@
 // ==UserScript==
-// @name         Reddit Wipe
-// @namespace    reddit-wipe
-// @version      3.0.0
+// @name         Reddit Profile Wipe
+// @namespace    reddit-profile-wipe
+// @version      4.0.0
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -10,10 +10,10 @@
 // @run-at       document-idle
 // @noframes
 // @license      MIT
-// @homepageURL  https://github.com/tphira612/reddit-wipe
-// @supportURL   https://github.com/tphira612/reddit-wipe/issues
-// @downloadURL  https://github.com/tphira612/reddit-wipe/raw/main/reddit-wipe.user.js
-// @updateURL    https://github.com/tphira612/reddit-wipe/raw/main/reddit-wipe.user.js
+// @homepageURL  https://github.com/tphira612/reddit-profile-wipe
+// @supportURL   https://github.com/tphira612/reddit-profile-wipe/issues
+// @downloadURL  https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js
+// @updateURL    https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js
 // ==/UserScript==
 
 // Adds a "Wipe" button to Reddit. It works with the account you are already logged in with and
@@ -27,7 +27,14 @@
   if (!/(^|\.)reddit\.com$/.test(location.hostname) && !window.__RW_DEMO) return;
   if (document.getElementById('rw-panel')) return;
 
-  const MIN_DELAY_MS = 1500;     // minimum gap between any two requests
+  // Speed: go as fast as Reddit's rate limit allows, and no faster.
+  // When Reddit sends rate-limit headers (requests left + seconds until reset), run at full speed
+  // and pause just before the budget runs out. Without headers, start careful and speed up while
+  // requests keep succeeding; back off sharply if Reddit ever says "slow down".
+  const FASTEST_MS = 300;        // never closer together than this
+  const SLOWEST_MS = 10000;
+  const SAFETY_BUFFER = 5;       // requests kept in reserve for Reddit's own page
+  let gapMs = 1000;              // current gap between requests (adapts)
   const SORTS = ['new', 'top', 'controversial', 'hot']; // Reddit lists ~1000 items per sort
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -38,10 +45,23 @@
     : window.fetch.bind(window);
   let modhash = '', me = '', lastReq = 0, stopRequested = false, running = false;
 
+  // A running wipe is saved in this tab's storage so a page refresh picks it back up.
+  // sessionStorage survives a reload of the same tab but isn't shared with other tabs,
+  // so two open Reddit tabs never run the same wipe twice.
+  const JOB_KEY = 'reddit-profile-wipe:job';
+  const RESUME_WITHIN_MS = 30 * 60 * 1000;
+  const saveJob = (opts, total) => {
+    try { sessionStorage.setItem(JOB_KEY, JSON.stringify({ opts, total, user: me, at: Date.now() })); } catch { }
+  };
+  const loadJob = () => {
+    try { return JSON.parse(sessionStorage.getItem(JOB_KEY) || 'null'); } catch { return null; }
+  };
+  const clearJob = () => { try { sessionStorage.removeItem(JOB_KEY); } catch { } };
+
   // ---------- networking with rate-limit handling ----------
   async function request(url, opts = {}) {
     for (let attempt = 1; attempt <= 6; attempt++) {
-      const gap = lastReq + MIN_DELAY_MS - Date.now();
+      const gap = lastReq + gapMs - Date.now();
       if (gap > 0) await sleep(gap);
       lastReq = Date.now();
 
@@ -58,7 +78,8 @@
 
       if (res.status === 429) {
         const s = Math.ceil(reset || 60);
-        log(`Rate limited by Reddit, waiting ${s}s...`);
+        gapMs = Math.min(SLOWEST_MS, gapMs * 2);
+        log(`Rate limited by Reddit, waiting ${s}s and slowing down...`);
         await sleep(s * 1000 + 1000);
         continue;
       }
@@ -72,10 +93,16 @@
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      // Slow down before we hit the limit instead of after.
-      if (!isNaN(remaining) && !isNaN(reset) && remaining < 3) {
-        log(`Approaching rate limit, pausing ${Math.ceil(reset)}s...`);
-        await sleep(reset * 1000 + 1000);
+      if (!isNaN(remaining) && !isNaN(reset)) {
+        // Reddit told us the budget: full speed, then wait for the reset just before it runs out.
+        gapMs = FASTEST_MS;
+        if (remaining <= SAFETY_BUFFER) {
+          log(`Reached Reddit's rate limit, pausing ${Math.ceil(reset)}s...`);
+          await sleep(reset * 1000 + 1000);
+        }
+      } else {
+        // No budget info: speed up a little after every success.
+        gapMs = Math.max(FASTEST_MS, gapMs * 0.9);
       }
       return res.json();
     }
@@ -93,8 +120,12 @@
       const errors = data?.json?.errors || [];
       if (!errors.length) return data;
       if (errors[0][0] === 'RATELIMIT') {
-        log('Reddit says "doing that too much", waiting 60s...');
-        await sleep(60000);
+        // e.g. "Take a break for 5 minutes before trying again."
+        const m = String(errors[0][1] || '').match(/(\d+)\s*(second|minute)/i);
+        const wait = m ? Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1) + 2 : 60;
+        gapMs = Math.min(SLOWEST_MS, gapMs * 2);
+        log(`Reddit says "doing that too much", waiting ${wait}s...`);
+        await sleep(wait * 1000);
         continue;
       }
       throw new Error(errors.map(e => e.join(': ')).join('; '));
@@ -141,14 +172,16 @@
     await apiPost('/api/del', { id: d.name });
   }
 
-  async function run(opts) {
+  async function run(opts, startTotal = 0) {
     const kinds = [];
     if (opts.comments) kinds.push('comments');
     if (opts.posts) kinds.push('submitted');
     const cutoff = opts.olderThan > 0 ? Date.now() / 1000 - opts.olderThan * 86400 : Infinity;
     const subs = new Set(opts.subreddits);
     const failed = new Set();
-    let total = 0;
+    let total = startTotal;
+    setCount(total);
+    if (!opts.dryRun) saveJob(opts, total);
 
     const matches = d =>
       d.author === me &&
@@ -179,6 +212,7 @@
               n++;
               total++;
               setCount(total);
+              saveJob(opts, total);
               log(`deleted  ${describe(d)}`);
             } catch (e) {
               failed.add(d.name);
@@ -238,7 +272,7 @@
   };
   const label = (input, text) => h('label', {}, input, ' ' + text);
   const panel = h('div', { className: 'panel' },
-    h('div', { className: 'head' }, h('span', {}, 'Reddit Wipe ', ui.count), ui.close),
+    h('div', { className: 'head' }, h('span', {}, 'Reddit Profile Wipe ', ui.count), ui.close),
     h('div', { className: 'section' }, 'Delete'),
     label(ui.comments, 'Comments'),
     label(ui.posts, 'Posts'),
@@ -264,7 +298,7 @@
   root.append(panel);
 
   function log(msg) {
-    console.log('[reddit-wipe]', msg);
+    console.log('[reddit-profile-wipe]', msg);
     const line = h('div', { textContent: msg });
     if (msg.startsWith('deleted')) line.className = 'ok';
     else if (msg.startsWith('FAILED') || msg.startsWith('Error')) line.className = 'fail';
@@ -275,41 +309,55 @@
   }
   const setCount = n => { ui.count.textContent = `(${n} deleted)`; };
 
-  ui.close.onclick = () => {
-    if (running) stopRequested = true;
-    panel.style.display = 'none';
-  };
+  ui.close.onclick = () => { panel.style.display = 'none'; }; // hides only; a running wipe keeps going
   ui.stop.onclick = () => { stopRequested = true; log('Stopping after current item...'); };
-  ui.start.onclick = async () => {
-    const opts = {
-      comments: ui.comments.checked,
-      posts: ui.posts.checked,
-      overwrite: ui.modeOverwrite.checked,
-      dryRun: ui.dry.checked,
-      olderThan: parseInt(ui.days.value, 10) || 0,
-      subreddits: ui.subs.value.toLowerCase().split(/[\s,]+/).map(s => s.replace(/^\/?r\//, '')).filter(Boolean),
-    };
-    if (!opts.comments && !opts.posts) return log('Pick comments, posts, or both.');
+  const readUi = () => ({
+    comments: ui.comments.checked,
+    posts: ui.posts.checked,
+    overwrite: ui.modeOverwrite.checked,
+    dryRun: ui.dry.checked,
+    olderThan: parseInt(ui.days.value, 10) || 0,
+    subreddits: ui.subs.value.toLowerCase().split(/[\s,]+/).map(s => s.replace(/^\/?r\//, '')).filter(Boolean),
+  });
+  const writeUi = o => {
+    ui.comments.checked = o.comments;
+    ui.posts.checked = o.posts;
+    ui.modeOverwrite.checked = o.overwrite;
+    ui.modeDelete.checked = !o.overwrite;
+    ui.dry.checked = o.dryRun;
+    ui.days.value = String(o.olderThan || 0);
+    ui.subs.value = (o.subreddits || []).join(' ');
+  };
 
+  async function startRun(opts, resume = null) {
+    if (!opts.comments && !opts.posts) return log('Pick comments, posts, or both.');
     running = true; stopRequested = false;
     ui.start.disabled = true; ui.stop.disabled = false;
     try {
       await login();
       log(`Logged in as u/${me}`);
+      if (resume && resume.user !== me) {
+        log('The unfinished wipe was for a different account, so it was not resumed.');
+        clearJob();
+        return;
+      }
       const what = [opts.comments && 'comments', opts.posts && 'posts'].filter(Boolean).join(' and ');
       const how = opts.overwrite ? 'Edit to gibberish, then delete' : 'Delete';
-      if (!opts.dryRun && !confirm(`${how} ALL matching ${what} from u/${me}?\nThis cannot be undone.`)) {
+      if (!resume && !opts.dryRun && !confirm(`${how} ALL matching ${what} from u/${me}?\nThis cannot be undone.`)) {
         log('Cancelled.');
-      } else {
-        await run(opts);
+        return;
       }
+      await run(opts, resume ? resume.total : 0);
+      clearJob(); // finished or stopped on purpose
     } catch (e) {
+      clearJob();
       log(`Error: ${e.message}`);
     } finally {
       running = false;
       ui.start.disabled = false; ui.stop.disabled = true;
     }
-  };
+  }
+  ui.start.onclick = () => startRun(readUi());
 
   document.body.append(host);
 
@@ -326,6 +374,15 @@
     window.__RW_DEMO_COUNT = setCount;
     return;
   }
+  const job = loadJob();
+  if (job && !job.opts.dryRun && Date.now() - job.at < RESUME_WITHIN_MS) {
+    writeUi(job.opts);
+    panel.style.display = '';
+    log(`Page reloaded. Resuming the wipe (${job.total} deleted so far)...`);
+    startRun(job.opts, job);
+    return;
+  }
+  if (job) clearJob();
   pageFetch('/api/me.json', { credentials: 'include' })
     .then(r => r.json())
     .then(r => log(r?.data?.name ? `Logged in as u/${r.data.name}.` : 'Not logged in yet: log in on this page, then click Start.'))

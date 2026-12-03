@@ -1,104 +1,131 @@
-# Reddit Wipe
+# Reddit Profile Wipe
 
 Mass delete your own Reddit comments and posts, right from reddit.com, in the browser you already use.
+No API keys, no passwords, no setup.
 
-- **No setup:** no API keys, no app registration, no passwords, no config files.
-- **Two modes:** delete right away, or edit each item to gibberish first and then delete.
-- **See every result:** each item is shown in green when deleted and red when it failed.
-- **Doesn't trip rate limits:** it paces itself and waits automatically when Reddit says to slow down.
-- Works with **Tampermonkey**, **Violentmonkey** and **Greasemonkey**.
-
-[![Install Reddit Wipe](https://img.shields.io/badge/Install-Reddit%20Wipe-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-wipe/raw/main/reddit-wipe.user.js)
-
-<img src="docs/panel-preview.png" width="420" alt="The Reddit Wipe panel previewing what would be deleted">
+> 🔒 **Worried about security? [See exactly what this script can and can't do with your account.](#-is-this-safe)**
 
 ## Install
 
-1. **Install a userscript manager** in your browser (pick one):
+### Step 1: Get a userscript manager
 
-   | Manager | Browsers |
-   |---|---|
-   | [Tampermonkey](https://www.tampermonkey.net/) | Chrome, Edge, Firefox, Safari, Opera |
-   | [Violentmonkey](https://violentmonkey.github.io/get-it/) | Chrome, Edge, Firefox |
-   | [Greasemonkey](https://addons.mozilla.org/firefox/addon/greasemonkey/) | Firefox |
+Pick **one** and add it to your browser. If you already have one, skip to step 2.
 
-   > **Chrome / Edge + Tampermonkey:** open the extension's **Details** page and turn on **Allow User Scripts**
-   > (older versions: turn on **Developer mode** at `chrome://extensions`). Otherwise scripts won't run.
+<table>
+  <tr>
+    <td align="center" width="200">
+      <a href="https://www.tampermonkey.net/"><img src="https://raw.githubusercontent.com/Tampermonkey/tampermonkey/master/images/icon.png" width="64" alt="Tampermonkey logo"></a><br>
+      <a href="https://www.tampermonkey.net/"><b>Tampermonkey</b></a><br>
+      <sub>Chrome · Edge · Firefox · Safari · Opera</sub>
+    </td>
+    <td align="center" width="200">
+      <a href="https://violentmonkey.github.io/get-it/"><img src="https://raw.githubusercontent.com/violentmonkey/violentmonkey/master/src/resources/icon.svg" width="64" alt="Violentmonkey logo"></a><br>
+      <a href="https://violentmonkey.github.io/get-it/"><b>Violentmonkey</b></a><br>
+      <sub>Chrome · Edge · Firefox</sub>
+    </td>
+    <td align="center" width="200">
+      <a href="https://addons.mozilla.org/firefox/addon/greasemonkey/"><img src="https://raw.githubusercontent.com/greasemonkey/greasemonkey/master/skin/icon.svg" width="64" alt="Greasemonkey logo"></a><br>
+      <a href="https://addons.mozilla.org/firefox/addon/greasemonkey/"><b>Greasemonkey</b></a><br>
+      <sub>Firefox</sub>
+    </td>
+  </tr>
+</table>
 
-2. **Click the Install button above** (or open [`reddit-wipe.user.js`](reddit-wipe.user.js) and click **Raw**).
-   Your userscript manager opens an install page. Click **Install**.
+> **Using Chrome or Edge with Tampermonkey?** Open the extension's **Details** page and turn on
+> **Allow User Scripts**, or scripts won't run.
 
-That's it. Your userscript manager checks for updates automatically, or click the button again to update.
+### Step 2: Install Reddit Profile Wipe
 
-## Use
+[![Install Reddit Profile Wipe](https://img.shields.io/badge/Install-Reddit%20Profile%20Wipe-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js)
 
-1. Go to [reddit.com](https://www.reddit.com) and make sure you're logged in.
+Click the button above, then click **Install** on the page that opens. Updates install automatically.
+
+## How to use
+
+1. Go to [reddit.com](https://www.reddit.com) while logged in.
 2. Click the orange **Wipe** button in the bottom-right corner.
-3. Choose what to delete:
-   - **Comments** and/or **Posts**
-   - **Mode:** *Delete right away*, or *Edit to gibberish first, then delete*
-   - **Only older than (days):** keep anything newer, e.g. `30` keeps the last month
-   - **Only these subreddits:** e.g. `pics funny` (leave blank for all)
-4. Leave **Dry run** ticked and click **Start**. Nothing is deleted; yellow lines show what *would* be.
-5. Happy with the list? Untick **Dry run**, click **Start**, and confirm.
+3. Pick what to delete, then click **Start**. **Dry run** is on by default, so the first run only *shows*
+   what would be deleted (in yellow).
+4. Happy with the list? Untick **Dry run**, click **Start** again, and confirm.
 
-<img src="docs/panel-run.png" width="420" alt="The Reddit Wipe panel while deleting, with green deleted lines and a red failed line">
+<img src="docs/panel-preview.png" width="420" alt="The Reddit Profile Wipe panel previewing what would be deleted">
 
-| Colour | Meaning |
+### Options
+
+| Option | What it does |
 |---|---|
-| 🟢 green `deleted` | Done |
-| 🔴 red `FAILED` | Not deleted, with the reason. It isn't retried in this run; click Start again later to retry. |
-| 🟡 yellow `would delete` | Dry run preview |
-| white | Progress messages, such as scanning or pausing for the rate limit |
+| **Comments / Posts** | What to delete |
+| **Delete right away** | Deletes each item immediately |
+| **Edit to gibberish first, then delete** | Replaces the text with random characters before deleting, so archive sites are less likely to keep the original. Link and image posts have no text, so they're just deleted. |
+| **Only older than (days)** | Keeps anything newer. For example, `30` keeps the last month. |
+| **Only these subreddits** | For example, `pics funny`. Leave blank for all. |
+| **Dry run** | Preview only. Deletes nothing. |
 
-Keep the tab open while it runs. Click **Stop** at any time; it finishes the current item and stops.
-You can close the panel with **x** and reopen it with the **Wipe** button.
+### Reading the results
 
-### Why "edit to gibberish first"?
+<img src="docs/panel-run.png" width="420" alt="The Reddit Profile Wipe panel while deleting, with green deleted lines and a red failed line">
 
-Third-party archive sites sometimes keep a copy of comments. Editing the text before deleting means the
-last version they see is random characters. Link and image posts have no text to edit, so they're just
-deleted. This mode takes about twice as long.
+- 🟢 **green:** deleted
+- 🔴 **red:** failed, with the reason. Click **Start** again later to retry.
+- 🟡 **yellow:** dry run preview
+- ⚪ **white:** progress, such as scanning or waiting for Reddit's rate limit
 
-## How long does it take?
+Keep the tab open while it runs. **Refreshing the page is fine:** the wipe picks up where it left off.
+**Stop** halts after the current item. **x** only hides the panel (the wipe keeps going), and the
+**Wipe** button brings it back.
 
-Requests are spaced at least 1.5 seconds apart, and the script reads Reddit's rate-limit headers to pause
-*before* running out. Expect roughly **2,000 deletions an hour** (about half that with gibberish mode).
+<details>
+<summary><b>How fast is it?</b></summary>
+
+As fast as Reddit allows, and no faster. Reddit gives each account a request budget that refills every few
+minutes and tells the browser how much is left. The script runs at full speed (up to about 3 requests a second)
+while there's budget, pauses just before it runs out, and carries on when it refills. If Reddit doesn't report a
+budget, the script starts carefully, speeds up while requests succeed, and halves its speed if Reddit ever says
+to slow down.
+
+Deleting takes 1 request per item and gibberish mode takes 2, so gibberish mode is about half as fast. The real
+speed depends on the budget Reddit gives your account, usually a few thousand deletions an hour.
 
 Reddit only lists about 1,000 items at a time per sort order, so the script scans *new*, *top*,
-*controversial* and *hot*, then keeps doing passes until nothing is left.
+*controversial* and *hot*, and keeps going until nothing is left.
+</details>
 
-## Is this safe?
-
-Short answer: it only does what you click, only on reddit.com, only to your own account. Specifically:
-
-- **Your password never touches it.** It works with the Reddit login already in your browser, like clicking
-  "delete" yourself. It never sees, stores or sends your password.
-- **It talks to reddit.com and nothing else.** No analytics, no tracking, no outside servers, no downloads.
-  You can check: every request in the code is a relative path such as `/api/del` on reddit.com.
-- **It only touches your own posts and comments.** Every item is checked against your username before anything happens.
-- **Nothing happens until you click Start.** Dry run is on by default, and deleting for real asks you to confirm first.
-- **It's one readable file.** [`reddit-wipe.user.js`](reddit-wipe.user.js) is a few hundred lines with no
-  dependencies or minified code. Please read it before installing, as you should with any userscript.
-- **It only runs on `www.reddit.com` and `old.reddit.com`**, set by the `@match` lines at the top of the file.
-  It has no special permissions (`@grant none`).
-
-Things to know:
-
-- **Deleting is permanent.** Reddit has no undo. Run a dry run first.
-- Copies that other sites or people already saved can't be removed by any tool.
-- Automating actions on your account is at your own risk under Reddit's terms. The script works at a
-  human-like pace to keep load low, but no tool can guarantee how Reddit treats it.
-
-## Troubleshooting
+<details>
+<summary><b>Troubleshooting</b></summary>
 
 | Problem | Fix |
 |---|---|
-| No **Wipe** button | Check the userscript manager is enabled and the script is turned on. On Chrome/Edge, enable **Allow User Scripts** (see Install). Refresh the page. |
+| No **Wipe** button | Make sure the userscript manager and the script are both turned on. On Chrome or Edge, turn on **Allow User Scripts** (see Step 1). Refresh the page. |
 | "Not logged in" | Log in to Reddit in that tab, refresh, and try again. |
 | "Reddit refused the request (403)" | Go to [old.reddit.com](https://old.reddit.com) (same login) and use the Wipe button there. |
-| Some items say FAILED | Click Start again later. Items in removed, archived or locked threads can sometimes fail. |
-| It stopped partway | Reddit lists items in batches. Click Start again and it continues with what's left. |
+| Some items say FAILED | Click **Start** again later. Items in removed, archived or locked threads can sometimes fail. |
+| It stopped partway | Click **Start** again and it continues with what's left. A refresh resumes automatically for up to 30 minutes. |
+</details>
+
+## 🔒 Is this safe?
+
+It only does what you click, only on reddit.com, and only to your own account.
+
+**What it does:**
+- ✅ Uses the Reddit login already in your browser, the same as clicking "delete" yourself.
+- ✅ Only talks to reddit.com. Every request in the code is a reddit.com path, such as `/api/del`.
+- ✅ Only touches posts and comments written by the logged-in account. Each item is checked against your username first.
+- ✅ Waits for you. Nothing happens until you click **Start**, dry run is on by default, and real deletion asks you to confirm.
+
+**What it never does:**
+- ❌ Never sees, stores or sends your password.
+- ❌ No outside servers, analytics, tracking or downloads.
+- ❌ No special browser permissions (`@grant none`), and it runs only on `www.reddit.com` and `old.reddit.com` (the `@match` lines).
+
+**Check it yourself:** it's a single readable file, [`reddit-profile-wipe.user.js`](reddit-profile-wipe.user.js), a few hundred
+lines with no dependencies and no minified code. Your userscript manager also shows you the full source on the
+install page, before you click Install.
+
+**Good to know:**
+- ⚠️ Deleting is **permanent**. Reddit has no undo, so run a dry run first.
+- ⚠️ Copies that other sites or people already saved can't be removed by any tool.
+- ⚠️ Automating actions on your account is at your own risk under Reddit's terms. The script stays inside the
+  rate limit Reddit sets, but no tool can guarantee how Reddit treats it.
 
 ## License
 

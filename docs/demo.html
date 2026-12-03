@@ -1,10 +1,10 @@
-﻿<!DOCTYPE html>
-<!-- Renders the Reddit Wipe panel with sample data, used to make the README screenshots.
+<!DOCTYPE html>
+<!-- Renders the Reddit Profile Wipe panel with sample data, used to make the README screenshots.
      Open docs/demo.html?shot=preview or ?shot=run. Talks to nothing; all text below is made up. -->
 <html>
 <head>
 <meta charset="utf-8">
-<title>Reddit Wipe demo</title>
+<title>Reddit Profile Wipe demo</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0e1113; font-family: system-ui, sans-serif; }
   .fake { padding: 16px; color: #3a3f44; }
@@ -14,7 +14,7 @@
 <body>
 <div class="fake"><div></div><div></div><div></div><div></div><div></div></div>
 <script>window.__RW_DEMO = true;</script>
-<script src="../reddit-wipe.user.js"></script>
+<script src="../reddit-profile-wipe.user.js"></script>
 <script>
   const shot = new URLSearchParams(location.search).get('shot') || 'preview';
   const root = document.getElementById('rw-panel').shadowRoot;
@@ -45,7 +45,7 @@
     log('deleted  comment 2025-10-18 r/buildapc: check your PSU cables first, that fixed it');
     log('FAILED  comment 2025-10-03 r/gaming: anyone else stuck on level 4? (gave up after repeated errors)');
     log('deleted  comment 2025-09-27 r/pics: where was this taken?');
-    log('Approaching rate limit, pausing 42s...');
+    log("Reached Reddit's rate limit, pausing 42s...");
     log('deleted  comment 2025-09-11 r/movies: the soundtrack carried that film');
   }
 </script>
