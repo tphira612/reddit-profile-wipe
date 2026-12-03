@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit Profile Wipe
 // @namespace    reddit-profile-wipe
-// @version      4.0.0
+// @version      4.2.0
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -35,9 +35,16 @@
   const SLOWEST_MS = 10000;
   const SAFETY_BUFFER = 5;       // requests kept in reserve for Reddit's own page
   let gapMs = 1000;              // current gap between requests (adapts)
+  let budgetShown = false;
   const SORTS = ['new', 'top', 'controversial', 'hot']; // Reddit lists ~1000 items per sort
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  // Long waits end early if Stop is clicked.
+  const waitFor = async ms => {
+    const end = Date.now() + ms;
+    while (Date.now() < end && !stopRequested) await sleep(Math.min(1000, end - Date.now()));
+  };
+  const mins = s => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.ceil(s)}s`);
   // Greasemonkey 4 (and Firefox content scripts in general) must use the page's own fetch so
   // requests carry Reddit's origin and cookies. Tampermonkey / Violentmonkey use the normal one.
   const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function')
@@ -50,8 +57,8 @@
   // so two open Reddit tabs never run the same wipe twice.
   const JOB_KEY = 'reddit-profile-wipe:job';
   const RESUME_WITHIN_MS = 30 * 60 * 1000;
-  const saveJob = (opts, total) => {
-    try { sessionStorage.setItem(JOB_KEY, JSON.stringify({ opts, total, user: me, at: Date.now() })); } catch { }
+  const saveJob = (opts, total, user = me) => {
+    try { sessionStorage.setItem(JOB_KEY, JSON.stringify({ opts, total, user, at: Date.now() })); } catch { }
   };
   const loadJob = () => {
     try { return JSON.parse(sessionStorage.getItem(JOB_KEY) || 'null'); } catch { return null; }
@@ -60,7 +67,9 @@
 
   // ---------- networking with rate-limit handling ----------
   async function request(url, opts = {}) {
-    for (let attempt = 1; attempt <= 6; attempt++) {
+    // Rate-limit waits don't count as failed attempts: it just waits as long as Reddit asks.
+    for (let attempt = 1; attempt <= 6; ) {
+      if (stopRequested) throw new Error('stopped');
       const gap = lastReq + gapMs - Date.now();
       if (gap > 0) await sleep(gap);
       lastReq = Date.now();
@@ -70,7 +79,8 @@
         res = await pageFetch(url, { credentials: 'include', ...opts });
       } catch (e) {
         log(`Network error, retrying in ${attempt * 5}s...`);
-        await sleep(attempt * 5000);
+        await waitFor(attempt * 5000);
+        attempt++;
         continue;
       }
       const remaining = parseFloat(res.headers.get('x-ratelimit-remaining'));
@@ -79,13 +89,14 @@
       if (res.status === 429) {
         const s = Math.ceil(reset || 60);
         gapMs = Math.min(SLOWEST_MS, gapMs * 2);
-        log(`Rate limited by Reddit, waiting ${s}s and slowing down...`);
-        await sleep(s * 1000 + 1000);
+        log(`Reddit's request limit for your account is used up. Waiting ${mins(s)}, then continuing automatically. Keep this tab open.`);
+        await waitFor(s * 1000 + 1000);
         continue;
       }
       if (res.status >= 500) {
         log(`Reddit error ${res.status}, retrying in ${attempt * 5}s...`);
-        await sleep(attempt * 5000);
+        await waitFor(attempt * 5000);
+        attempt++;
         continue;
       }
       if (res.status === 403 && location.hostname !== 'old.reddit.com') {
@@ -96,9 +107,15 @@
       if (!isNaN(remaining) && !isNaN(reset)) {
         // Reddit told us the budget: full speed, then wait for the reset just before it runs out.
         gapMs = FASTEST_MS;
+        if (!budgetShown) {
+          budgetShown = true;
+          const used = parseFloat(res.headers.get('x-ratelimit-used'));
+          const limit = Math.round(remaining + (isNaN(used) ? 0 : used));
+          log(`Reddit allows this account about ${limit} requests per window; ${Math.floor(remaining)} left, refills in ${mins(reset)}.`);
+        }
         if (remaining <= SAFETY_BUFFER) {
-          log(`Reached Reddit's rate limit, pausing ${Math.ceil(reset)}s...`);
-          await sleep(reset * 1000 + 1000);
+          log(`Reached Reddit's rate limit, pausing ${mins(reset)}, then continuing automatically...`);
+          await waitFor(reset * 1000 + 1000);
         }
       } else {
         // No budget info: speed up a little after every success.
@@ -124,8 +141,8 @@
         const m = String(errors[0][1] || '').match(/(\d+)\s*(second|minute)/i);
         const wait = m ? Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1) + 2 : 60;
         gapMs = Math.min(SLOWEST_MS, gapMs * 2);
-        log(`Reddit says "doing that too much", waiting ${wait}s...`);
-        await sleep(wait * 1000);
+        log(`Reddit says "doing that too much", waiting ${mins(wait)}...`);
+        await waitFor(wait * 1000);
         continue;
       }
       throw new Error(errors.map(e => e.join(': ')).join('; '));
@@ -135,6 +152,7 @@
 
   // ---------- reddit logic ----------
   async function login() {
+    if (me && modhash) return; // already checked when the page loaded
     const r = await request('/api/me.json');
     modhash = r?.data?.modhash || '';
     me = r?.data?.name || '';
@@ -193,11 +211,15 @@
     for (let pass = 1; !stopRequested; pass++) {
       const seen = new Set();
       let n = 0;
+      let allListed = true;
       for (const kind of kinds) {
         for (const sort of SORTS) {
           if (stopRequested) break;
-          log(`Scanning ${kind === 'submitted' ? 'posts' : 'comments'} (${sort})...`);
+          log(`Scanning ${kind === 'submitted' ? 'posts' : 'comments'}${sort === 'new' ? '' : ` (${sort})`}...`);
           const items = await collect(kind, sort);
+          // Reddit lists at most ~1000 items per sort. If "new" returned fewer, it listed everything,
+          // so the other sort orders would only repeat it and waste requests.
+          const listedEverything = sort === 'new' && items.length < 990;
           for (const d of items) {
             if (stopRequested) break;
             if (seen.has(d.name) || !matches(d)) continue;
@@ -215,14 +237,17 @@
               saveJob(opts, total);
               log(`deleted  ${describe(d)}`);
             } catch (e) {
+              if (stopRequested) break;
               failed.add(d.name);
               log(`FAILED  ${describe(d)} (${e.message})`);
             }
           }
+          if (listedEverything) break;
+          allListed = false; // needed the extra sort orders, so more may be hiding past the cap
         }
       }
       if (opts.dryRun) { log(`Dry run: ${n} item(s) would be deleted.`); return; }
-      if (n === 0) break;
+      if (n === 0 || allListed) break;
       log(`Pass ${pass} deleted ${n}. Checking again for anything left...`);
     }
     log(stopRequested ? `Stopped. ${total} deleted.` : `Done. ${total} item(s) deleted.`);
@@ -309,7 +334,6 @@
   }
   const setCount = n => { ui.count.textContent = `(${n} deleted)`; };
 
-  ui.close.onclick = () => { panel.style.display = 'none'; }; // hides only; a running wipe keeps going
   ui.stop.onclick = () => { stopRequested = true; log('Stopping after current item...'); };
   const readUi = () => ({
     comments: ui.comments.checked,
@@ -331,61 +355,108 @@
 
   async function startRun(opts, resume = null) {
     if (!opts.comments && !opts.posts) return log('Pick comments, posts, or both.');
-    running = true; stopRequested = false;
-    ui.start.disabled = true; ui.stop.disabled = false;
-    try {
-      await login();
-      log(`Logged in as u/${me}`);
-      if (resume && resume.user !== me) {
-        log('The unfinished wipe was for a different account, so it was not resumed.');
-        clearJob();
-        return;
-      }
+    if (!resume && !opts.dryRun) {
+      // Ask before anything is saved, so a refresh can never skip this question.
       const what = [opts.comments && 'comments', opts.posts && 'posts'].filter(Boolean).join(' and ');
       const how = opts.overwrite ? 'Edit to gibberish, then delete' : 'Delete';
-      if (!resume && !opts.dryRun && !confirm(`${how} ALL matching ${what} from u/${me}?\nThis cannot be undone.`)) {
+      if (!confirm(`${how} ALL matching ${what} from ${me ? 'u/' + me : 'your account'}?\nThis cannot be undone.`)) {
         log('Cancelled.');
+        return;
+      }
+    }
+    running = true; stopRequested = false;
+    ui.start.disabled = true; ui.stop.disabled = false;
+    // Saved right away, so a refresh even during the first rate-limit wait resumes the run.
+    saveJob(opts, resume ? resume.total : 0, resume ? resume.user : me);
+    try {
+      await login();
+      if (resume && resume.user && resume.user !== me) {
+        log('The unfinished wipe was for a different account, so it was not resumed.');
+        clearJob();
         return;
       }
       await run(opts, resume ? resume.total : 0);
       clearJob(); // finished or stopped on purpose
     } catch (e) {
       clearJob();
-      log(`Error: ${e.message}`);
+      log(stopRequested ? 'Stopped.' : `Error: ${e.message}`);
     } finally {
       running = false;
       ui.start.disabled = false; ui.stop.disabled = true;
+      updateVisibility();
     }
   }
   ui.start.onclick = () => startRun(readUi());
 
-  document.body.append(host);
-
-  // Start hidden behind a small button so it doesn't cover every page.
-  if (!window.__RW_DEMO) {
-    panel.style.display = 'none';
-    const fab = h('button', { className: 'fab', textContent: 'Wipe' });
-    fab.onclick = () => { panel.style.display = panel.style.display === 'none' ? '' : 'none'; };
-    root.append(fab);
+  // ---------- show only on your own profile; remember the panel across refreshes ----------
+  const OPEN_KEY = 'reddit-profile-wipe:open';
+  const OPTS_KEY = 'reddit-profile-wipe:opts';
+  const ME_KEY = 'reddit-profile-wipe:me';
+  const store = {
+    get: k => { try { return JSON.parse(sessionStorage.getItem(k) || 'null'); } catch { return null; } },
+    set: (k, v) => { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch { } },
+  };
+  const fab = h('button', { className: 'fab', textContent: 'Wipe' });
+  const onOwnProfile = () => {
+    const name = me || store.get(ME_KEY);
+    const m = location.pathname.match(/^\/(?:user|u)\/([^/]+)/i);
+    return !!(name && m && m[1].toLowerCase() === name.toLowerCase());
+  };
+  const setOpen = open => { panel.style.display = open ? '' : 'none'; store.set(OPEN_KEY, open); };
+  function updateVisibility() {
+    if (window.__RW_DEMO) return;
+    const show = running || onOwnProfile();
+    fab.style.display = show ? '' : 'none';
+    if (!show) panel.style.display = 'none';
+    else if (store.get(OPEN_KEY)) panel.style.display = '';
   }
+  fab.onclick = () => setOpen(panel.style.display === 'none');
+  ui.close.onclick = () => setOpen(false); // hides only; a running wipe keeps going
+  // Remember the chosen options so a refresh doesn't reset them.
+  panel.addEventListener('change', () => store.set(OPTS_KEY, readUi()));
+  panel.addEventListener('input', () => store.set(OPTS_KEY, readUi()));
+
+  document.body.append(host);
 
   if (window.__RW_DEMO) { // used only by docs/demo.html to render the README screenshots
     window.__RW_DEMO_LOG = log;
     window.__RW_DEMO_COUNT = setCount;
     return;
   }
+  root.append(fab);
+  panel.style.display = 'none';
+  fab.style.display = 'none';
+  const savedOpts = store.get(OPTS_KEY);
+  if (savedOpts) writeUi(savedOpts);
+  // Reddit's new site changes pages without reloading, so keep checking where we are.
+  setInterval(updateVisibility, 700);
+
+  const lookUpMe = () => pageFetch('/api/me.json', { credentials: 'include' })
+    .then(r => r.json())
+    .then(r => {
+      if (r?.data?.name && r.data.modhash) {
+        me = r.data.name; modhash = r.data.modhash; store.set(ME_KEY, me);
+        log(`Logged in as u/${me}.`);
+      } else {
+        log('Not logged in yet: log in, go to your profile, then click Start.');
+      }
+      updateVisibility();
+    })
+    .catch(() => setTimeout(lookUpMe, 30000)); // e.g. rate limited: try again shortly
+
   const job = loadJob();
-  if (job && !job.opts.dryRun && Date.now() - job.at < RESUME_WITHIN_MS) {
+  if (job && Date.now() - job.at < RESUME_WITHIN_MS) {
     writeUi(job.opts);
+    store.set(OPEN_KEY, true);
     panel.style.display = '';
-    log(`Page reloaded. Resuming the wipe (${job.total} deleted so far)...`);
+    log(job.opts.dryRun
+      ? 'Page reloaded. Restarting the dry run...'
+      : `Page reloaded. Resuming the wipe (${job.total} deleted so far)...`);
     startRun(job.opts, job);
+    updateVisibility();
     return;
   }
   if (job) clearJob();
-  pageFetch('/api/me.json', { credentials: 'include' })
-    .then(r => r.json())
-    .then(r => log(r?.data?.name ? `Logged in as u/${r.data.name}.` : 'Not logged in yet: log in on this page, then click Start.'))
-    .catch(() => {});
+  lookUpMe();
   log('Ready. Leave "Dry run" on to preview first, then untick it to delete.');
 })();

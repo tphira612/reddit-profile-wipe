@@ -42,8 +42,9 @@ Click the button above, then click **Install** on the page that opens. Updates i
 
 ## How to use
 
-1. Go to [reddit.com](https://www.reddit.com) while logged in.
-2. Click the orange **Wipe** button in the bottom-right corner.
+1. Go to [reddit.com](https://www.reddit.com) while logged in and open **your profile**
+   (click your avatar, then **View Profile**).
+2. Click the orange **Wipe** button in the bottom-right corner. It only appears on your own profile.
 3. Pick what to delete, then click **Start**. **Dry run** is on by default, so the first run only *shows*
    what would be deleted (in yellow).
 4. Happy with the list? Untick **Dry run**, click **Start** again, and confirm.
@@ -70,7 +71,8 @@ Click the button above, then click **Install** on the page that opens. Updates i
 - 🟡 **yellow:** dry run preview
 - ⚪ **white:** progress, such as scanning or waiting for Reddit's rate limit
 
-Keep the tab open while it runs. **Refreshing the page is fine:** the wipe picks up where it left off.
+Keep the tab open while it runs. **Refreshing the page is fine:** the panel reopens with your settings and
+the wipe picks up where it left off.
 **Stop** halts after the current item. **x** only hides the panel (the wipe keeps going), and the
 **Wipe** button brings it back.
 
@@ -86,8 +88,12 @@ to slow down.
 Deleting takes 1 request per item and gibberish mode takes 2, so gibberish mode is about half as fast. The real
 speed depends on the budget Reddit gives your account, usually a few thousand deletions an hour.
 
-Reddit only lists about 1,000 items at a time per sort order, so the script scans *new*, *top*,
-*controversial* and *hot*, and keeps going until nothing is left.
+If you see *"Reddit's request limit for your account is used up. Waiting…"*, that's normal. Leave the tab
+open and it continues by itself when the budget refills. Dry runs use the same budget, so a dry run right
+before a real run can make the real run start with a short wait.
+
+Reddit only lists your newest ~1,000 items at a time. If you have more than that, the script also scans
+*top*, *controversial* and *hot*, and keeps going until nothing is left. Otherwise it scans once.
 </details>
 
 <details>
@@ -95,11 +101,11 @@ Reddit only lists about 1,000 items at a time per sort order, so the script scan
 
 | Problem | Fix |
 |---|---|
-| No **Wipe** button | Make sure the userscript manager and the script are both turned on. On Chrome or Edge, turn on **Allow User Scripts** (see Step 1). Refresh the page. |
+| No **Wipe** button | It only shows on your own profile page (`reddit.com/user/your-name`). Also make sure the userscript manager and the script are both turned on. On Chrome or Edge, turn on **Allow User Scripts** (see Step 1). Refresh the page. |
 | "Not logged in" | Log in to Reddit in that tab, refresh, and try again. |
 | "Reddit refused the request (403)" | Go to [old.reddit.com](https://old.reddit.com) (same login) and use the Wipe button there. |
 | Some items say FAILED | Click **Start** again later. Items in removed, archived or locked threads can sometimes fail. |
-| It stopped partway | Click **Start** again and it continues with what's left. A refresh resumes automatically for up to 30 minutes. |
+| It stopped partway | Click **Start** again and it continues with what's left. A refresh resumes automatically (within 30 minutes, in the same tab). |
 </details>
 
 ## 🔒 Is this safe?
