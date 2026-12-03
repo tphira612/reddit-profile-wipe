@@ -1,4 +1,4 @@
-# Reddit Profile Wipe
+# Reddit Profile Wipe &nbsp;[![Install Reddit Profile Wipe](https://img.shields.io/badge/Install-Click%20here-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js)
 
 Mass delete your own Reddit comments and posts, right from reddit.com, in the browser you already use.
 No API keys, no passwords, no setup.
