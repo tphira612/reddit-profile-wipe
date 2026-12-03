@@ -45,6 +45,8 @@ Click the button above, then click **Install** on the page that opens. Updates i
 1. Go to [reddit.com](https://www.reddit.com) while logged in and open **your profile**
    (click your avatar, then **View Profile**).
 2. Click the orange **Wipe** button in the bottom-right corner. It only appears on your own profile.
+
+   <img src="docs/wipe-button.png" width="560" alt="An example Reddit profile page with the orange Wipe button in the bottom-right corner">
 3. Pick what to delete, then click **Start**. **Dry run** is on by default, so the first run only *shows*
    what would be deleted (in yellow).
 4. Happy with the list? Untick **Dry run**, click **Start** again, and confirm.

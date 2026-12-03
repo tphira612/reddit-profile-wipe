@@ -421,6 +421,7 @@
   if (window.__RW_DEMO) { // used only by docs/demo.html to render the README screenshots
     window.__RW_DEMO_LOG = log;
     window.__RW_DEMO_COUNT = setCount;
+    window.__RW_DEMO_FAB = () => { panel.style.display = 'none'; root.append(fab); };
     return;
   }
   root.append(fab);

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- Renders the Reddit Profile Wipe panel with sample data, used to make the README screenshots.
-     Open docs/demo.html?shot=preview or ?shot=run. Talks to nothing; all text below is made up. -->
+     Open docs/demo.html?shot=button, ?shot=preview or ?shot=run. Talks to nothing; all text below is made up. -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -9,6 +9,19 @@
   html, body { margin: 0; height: 100%; background: #0e1113; font-family: system-ui, sans-serif; }
   .fake { padding: 16px; color: #3a3f44; }
   .fake div { background: #181c1f; border-radius: 8px; height: 90px; margin: 0 0 12px; width: 60%; }
+  .profile { padding: 24px 32px; color: #d7dadc; }
+  .profile .top { display: flex; align-items: center; gap: 16px; }
+  .profile .avatar { width: 72px; height: 72px; border-radius: 50%; background: #2b3236; }
+  .profile h1 { margin: 0; font-size: 24px; color: #fff; } .profile .sub { color: #818384; font-size: 14px; }
+  .profile .tabs { display: flex; gap: 8px; margin: 20px 0 16px; }
+  .profile .tabs span { padding: 8px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #b8c5c9; }
+  .profile .tabs span.on { background: #333d42; color: #fff; }
+  .profile .card { background: #181c1f; border-radius: 8px; padding: 12px 14px; margin: 0 0 10px; width: 62%; font-size: 14px; }
+  .profile .card small { color: #818384; display: block; margin-bottom: 4px; }
+  .callout { position: fixed; right: 108px; bottom: 14px; display: flex; align-items: center; gap: 8px;
+    color: #fff; font: 600 15px system-ui, sans-serif; }
+  .callout .arrow { font-size: 22px; color: #ffd635; }
+  .callout .text { background: #ffd635; color: #111; padding: 6px 10px; border-radius: 6px; }
 </style>
 </head>
 <body>
@@ -23,7 +36,20 @@
   const [comments, posts, modeDelete, modeOverwrite, days, subs, dry] = inputs;
   const log = window.__RW_DEMO_LOG;
 
-  if (shot === 'preview') {
+  if (shot === 'button') {
+    document.querySelector('.fake').outerHTML = `
+      <div class="profile">
+        <div class="top"><div class="avatar"></div>
+          <div><h1>example_user</h1><div class="sub">u/example_user</div></div></div>
+        <div class="tabs"><span class="on">Overview</span><span>Posts</span><span>Comments</span><span>Saved</span></div>
+        <div class="card"><small>r/AskReddit · 1 mo ago</small>honestly the second season was better</div>
+        <div class="card"><small>r/buildapc · 2 mo ago</small>check your PSU cables first, that fixed it</div>
+        <div class="card"><small>r/pics · 2 mo ago</small>where was this taken?</div>
+        <div class="card"><small>r/movies · 3 mo ago</small>the soundtrack carried that film</div>
+      </div>
+      <div class="callout"><span class="text">Click Wipe to open the panel</span><span class="arrow">&#10140;</span></div>`;
+    window.__RW_DEMO_FAB();
+  } else if (shot === 'preview') {
     days.value = '30';
     log('Logged in as u/example_user');
     log('Scanning comments (new)...');
