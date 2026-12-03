@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit Profile Wipe
 // @namespace    reddit-profile-wipe
-// @version      4.2.0
+// @version      4.3.0
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -27,15 +27,17 @@
   if (!/(^|\.)reddit\.com$/.test(location.hostname) && !window.__RW_DEMO) return;
   if (document.getElementById('rw-panel')) return;
 
-  // Speed: go as fast as Reddit's rate limit allows, and no faster.
-  // When Reddit sends rate-limit headers (requests left + seconds until reset), run at full speed
-  // and pause just before the budget runs out. Without headers, start careful and speed up while
-  // requests keep succeeding; back off sharply if Reddit ever says "slow down".
-  const FASTEST_MS = 300;        // never closer together than this
-  const SLOWEST_MS = 10000;
-  const SAFETY_BUFFER = 5;       // requests kept in reserve for Reddit's own page
-  let gapMs = 1000;              // current gap between requests (adapts)
+  // Speed: as fast as Reddit allows *over time*, never in bursts.
+  // Reddit gives each account a budget of requests per window (it reports "remaining" and "reset").
+  // Spending it all at once trips a stricter anti-burst limit that blocks the whole site for a while,
+  // so requests are spread evenly: gap = time left in the window / requests left. That is the
+  // fastest steady pace that never runs out. Without budget info it starts slow and creeps faster.
+  const MIN_GAP_MS = 1000;       // never more than 1 request per second
+  const MAX_GAP_MS = 30000;
+  const SAFETY_BUFFER = 10;      // requests left over for Reddit's own page and your browsing
+  let gapMs = 2000;              // current gap between requests (adapts)
   let budgetShown = false;
+  let strikes = 0;               // consecutive "too many requests" answers
   const SORTS = ['new', 'top', 'controversial', 'hot']; // Reddit lists ~1000 items per sort
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -45,12 +47,21 @@
     while (Date.now() < end && !stopRequested) await sleep(Math.min(1000, end - Date.now()));
   };
   const mins = s => (s >= 90 ? `${Math.round(s / 60)} min` : `${Math.ceil(s)}s`);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   // Greasemonkey 4 (and Firefox content scripts in general) must use the page's own fetch so
   // requests carry Reddit's origin and cookies. Tampermonkey / Violentmonkey use the normal one.
   const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function')
     ? content.fetch.bind(content)
     : window.fetch.bind(window);
   let modhash = '', me = '', lastReq = 0, stopRequested = false, running = false;
+
+  // When Reddit says "too many requests", the end of the wait is stored in localStorage, so every
+  // tab and every refresh respects it instead of hitting Reddit again (which extends the block).
+  const COOLDOWN_KEY = 'reddit-profile-wipe:cooldown-until';
+  const cooldownLeft = () => {
+    try { return Math.max(0, Number(localStorage.getItem(COOLDOWN_KEY) || 0) - Date.now()); } catch { return 0; }
+  };
+  const setCooldown = ms => { try { localStorage.setItem(COOLDOWN_KEY, String(Date.now() + ms)); } catch { } };
 
   // A running wipe is saved in this tab's storage so a page refresh picks it back up.
   // sessionStorage survives a reload of the same tab but isn't shared with other tabs,
@@ -66,12 +77,21 @@
   const clearJob = () => { try { sessionStorage.removeItem(JOB_KEY); } catch { } };
 
   // ---------- networking with rate-limit handling ----------
+  async function waitOutCooldown() {
+    const left = cooldownLeft();
+    if (!left) return;
+    log(`Reddit asked to slow down. Waiting ${mins(left / 1000)}, then continuing automatically. Keep this tab open, and avoid refreshing Reddit meanwhile.`);
+    await waitFor(left + 500);
+  }
+
   async function request(url, opts = {}) {
     // Rate-limit waits don't count as failed attempts: it just waits as long as Reddit asks.
     for (let attempt = 1; attempt <= 6; ) {
       if (stopRequested) throw new Error('stopped');
+      await waitOutCooldown();
+      if (stopRequested) throw new Error('stopped');
       const gap = lastReq + gapMs - Date.now();
-      if (gap > 0) await sleep(gap);
+      if (gap > 0) await waitFor(gap);
       lastReq = Date.now();
 
       let res;
@@ -87,11 +107,13 @@
       const reset = parseFloat(res.headers.get('x-ratelimit-reset'));
 
       if (res.status === 429) {
-        const s = Math.ceil(reset || 60);
-        gapMs = Math.min(SLOWEST_MS, gapMs * 2);
-        log(`Reddit's request limit for your account is used up. Waiting ${mins(s)}, then continuing automatically. Keep this tab open.`);
-        await waitFor(s * 1000 + 1000);
-        continue;
+        // Wait what Reddit says, or 1, 2, 4, 8... minutes (max 15) if it doesn't say.
+        strikes++;
+        const retryAfter = parseFloat(res.headers.get('retry-after'));
+        const s = reset || retryAfter || Math.min(15 * 60, 60 * 2 ** (strikes - 1));
+        setCooldown(s * 1000 + 2000);
+        gapMs = clamp(gapMs * 2, MIN_GAP_MS, MAX_GAP_MS);
+        continue; // waitOutCooldown() at the top of the loop explains and waits
       }
       if (res.status >= 500) {
         log(`Reddit error ${res.status}, retrying in ${attempt * 5}s...`);
@@ -103,23 +125,24 @@
         throw new Error('Reddit refused the request (403). Open https://old.reddit.com and use the Wipe button there.');
       }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      strikes = 0;
 
       if (!isNaN(remaining) && !isNaN(reset)) {
-        // Reddit told us the budget: full speed, then wait for the reset just before it runs out.
-        gapMs = FASTEST_MS;
         if (!budgetShown) {
           budgetShown = true;
           const used = parseFloat(res.headers.get('x-ratelimit-used'));
           const limit = Math.round(remaining + (isNaN(used) ? 0 : used));
-          log(`Reddit allows this account about ${limit} requests per window; ${Math.floor(remaining)} left, refills in ${mins(reset)}.`);
+          log(`Reddit's budget for this account: about ${limit} requests per window. Pacing evenly to stay under it.`);
         }
-        if (remaining <= SAFETY_BUFFER) {
-          log(`Reached Reddit's rate limit, pausing ${mins(reset)}, then continuing automatically...`);
-          await waitFor(reset * 1000 + 1000);
+        const usable = remaining - SAFETY_BUFFER;
+        if (usable <= 0) {
+          setCooldown(reset * 1000 + 2000); // budget spent: wait for the refill
+        } else {
+          gapMs = clamp((reset * 1000) / usable, MIN_GAP_MS, MAX_GAP_MS);
         }
       } else {
         // No budget info: speed up a little after every success.
-        gapMs = Math.max(FASTEST_MS, gapMs * 0.9);
+        gapMs = clamp(gapMs * 0.95, MIN_GAP_MS, MAX_GAP_MS);
       }
       return res.json();
     }
@@ -140,10 +163,9 @@
         // e.g. "Take a break for 5 minutes before trying again."
         const m = String(errors[0][1] || '').match(/(\d+)\s*(second|minute)/i);
         const wait = m ? Number(m[1]) * (/^m/i.test(m[2]) ? 60 : 1) + 2 : 60;
-        gapMs = Math.min(SLOWEST_MS, gapMs * 2);
-        log(`Reddit says "doing that too much", waiting ${mins(wait)}...`);
-        await waitFor(wait * 1000);
-        continue;
+        gapMs = clamp(gapMs * 2, MIN_GAP_MS, MAX_GAP_MS);
+        setCooldown(wait * 1000);
+        continue; // the next request waits out the cooldown and explains why
       }
       throw new Error(errors.map(e => e.join(': ')).join('; '));
     }
@@ -398,7 +420,8 @@
   };
   const fab = h('button', { className: 'fab', textContent: 'Wipe' });
   const onOwnProfile = () => {
-    const name = me || store.get(ME_KEY);
+    let saved = null; try { saved = localStorage.getItem(ME_KEY); } catch { }
+    const name = me || store.get(ME_KEY) || saved;
     const m = location.pathname.match(/^\/(?:user|u)\/([^/]+)/i);
     return !!(name && m && m[1].toLowerCase() === name.toLowerCase());
   };
@@ -432,18 +455,34 @@
   // Reddit's new site changes pages without reloading, so keep checking where we are.
   setInterval(updateVisibility, 700);
 
-  const lookUpMe = () => pageFetch('/api/me.json', { credentials: 'include' })
-    .then(r => r.json())
-    .then(r => {
+  // Checks who is logged in. Respects any cooldown, and never retries quickly while Reddit is
+  // saying "too many requests".
+  const lookUpMe = async () => {
+    const left = cooldownLeft();
+    if (left) {
+      log(`Reddit asked to slow down. Waiting ${mins(left / 1000)} before checking your login...`);
+      return setTimeout(lookUpMe, left + 1000);
+    }
+    try {
+      const res = await pageFetch('/api/me.json', { credentials: 'include' });
+      if (res.status === 429) {
+        const s = parseFloat(res.headers.get('x-ratelimit-reset')) || parseFloat(res.headers.get('retry-after')) || 120;
+        setCooldown(s * 1000 + 2000);
+        return lookUpMe();
+      }
+      const r = await res.json();
       if (r?.data?.name && r.data.modhash) {
         me = r.data.name; modhash = r.data.modhash; store.set(ME_KEY, me);
+        try { localStorage.setItem(ME_KEY, me); } catch { }
         log(`Logged in as u/${me}.`);
       } else {
         log('Not logged in yet: log in, go to your profile, then click Start.');
       }
       updateVisibility();
-    })
-    .catch(() => setTimeout(lookUpMe, 30000)); // e.g. rate limited: try again shortly
+    } catch {
+      setTimeout(lookUpMe, 60000);
+    }
+  };
 
   const job = loadJob();
   if (job && Date.now() - job.at < RESUME_WITHIN_MS) {

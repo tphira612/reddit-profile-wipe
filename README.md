@@ -81,17 +81,17 @@ the wipe picks up where it left off.
 <details>
 <summary><b>How fast is it?</b></summary>
 
-As fast as Reddit allows, and no faster. Reddit gives each account a request budget that refills every few
-minutes and tells the browser how much is left. The script runs at full speed (up to about 3 requests a second)
-while there's budget, pauses just before it runs out, and carries on when it refills. If Reddit doesn't report a
-budget, the script starts carefully, speeds up while requests succeed, and halves its speed if Reddit ever says
-to slow down.
+As fast as Reddit allows over time, without ever bursting. Reddit gives each account a budget of
+requests that refills every few minutes and tells the browser how much is left. Spending it all at once trips
+a stricter limit that blocks Reddit entirely for a while, so the script spreads requests evenly across the
+window: the fastest steady pace that never runs out. It never sends more than one request a second and keeps
+some budget spare so Reddit still works normally for you while it runs.
 
 Deleting takes 1 request per item and gibberish mode takes 2, so gibberish mode is about half as fast. The real
-speed depends on the budget Reddit gives your account, usually a few thousand deletions an hour.
+speed depends on the budget Reddit gives your account; the panel shows it when a run starts.
 
-If you see *"Reddit's request limit for your account is used up. Waiting…"*, that's normal. Leave the tab
-open and it continues by itself when the budget refills. Dry runs use the same budget, so a dry run right
+If you see *"Reddit asked to slow down. Waiting…"*, that's normal. Leave the tab open and it continues by
+itself. Avoid refreshing Reddit during the wait, because extra requests can make the wait longer. Dry runs use the same budget, so a dry run right
 before a real run can make the real run start with a short wait.
 
 Reddit only lists your newest ~1,000 items at a time. If you have more than that, the script also scans
@@ -107,6 +107,7 @@ Reddit only lists your newest ~1,000 items at a time. If you have more than that
 | "Not logged in" | Log in to Reddit in that tab, refresh, and try again. |
 | "Reddit refused the request (403)" | Go to [old.reddit.com](https://old.reddit.com) (same login) and use the Wipe button there. |
 | Some items say FAILED | Click **Start** again later. Items in removed, archived or locked threads can sometimes fail. |
+| Reddit shows "429 Too Many Requests" | Reddit is temporarily blocking your browser for too many requests. Wait 10–15 minutes without refreshing, then try again. The script waits too, in every tab. |
 | It stopped partway | Click **Start** again and it continues with what's left. A refresh resumes automatically (within 30 minutes, in the same tab). |
 </details>
 
