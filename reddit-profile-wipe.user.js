@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit Profile Wipe
 // @namespace    reddit-profile-wipe
-// @version      4.5.0
+// @version      4.5.1
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -12,8 +12,8 @@
 // @license      MIT
 // @homepageURL  https://github.com/tphira612/reddit-profile-wipe
 // @supportURL   https://github.com/tphira612/reddit-profile-wipe/issues
-// @downloadURL  https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js
-// @updateURL    https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js
+// @downloadURL  https://github.com/tphira612/reddit-profile-wipe/releases/latest/download/reddit-profile-wipe.user.js
+// @updateURL    https://github.com/tphira612/reddit-profile-wipe/releases/latest/download/reddit-profile-wipe.user.js
 // ==/UserScript==
 
 // Adds a "Wipe" button to Reddit. It works with the account you are already logged in with and

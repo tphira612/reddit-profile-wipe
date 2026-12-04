@@ -1,0 +1,40 @@
+# Publishes the userscript as a GitHub Release whenever its @version changes.
+# The Install button and userscript auto-updates use releases/latest/download/..., which always
+# points at the newest release file, so nobody gets a stale cached copy.
+name: Release userscript
+
+on:
+  push:
+    branches: [main]
+    paths: [reddit-profile-wipe.user.js]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read @version
+        id: version
+        run: |
+          version=$(grep -m1 -E '^// @version' reddit-profile-wipe.user.js | awk '{print $3}')
+          if [ -z "$version" ]; then echo "No @version found" >&2; exit 1; fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Create release if this version is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "Release v$VERSION already exists; bump @version to publish a new one."
+            exit 0
+          fi
+          gh release create "v$VERSION" reddit-profile-wipe.user.js \
+            --title "Reddit Profile Wipe v$VERSION" \
+            --notes "Install or update: open the [Install link](https://github.com/${{ github.repository }}/releases/latest/download/reddit-profile-wipe.user.js) with Tampermonkey, Violentmonkey or Greasemonkey installed. Installed copies update automatically." \
+            --latest

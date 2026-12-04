@@ -1,4 +1,4 @@
-# Reddit Profile Wipe &nbsp;[![Install Reddit Profile Wipe](https://img.shields.io/badge/Install-Click%20here-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js)
+# Reddit Profile Wipe &nbsp;[![Install Reddit Profile Wipe](https://img.shields.io/badge/Install-Click%20here-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-profile-wipe/releases/latest/download/reddit-profile-wipe.user.js)
 
 Mass delete your own Reddit comments and posts, right from reddit.com, in the browser you already use.
 No API keys, no passwords, no setup.
@@ -36,7 +36,7 @@ Pick **one** and add it to your browser. If you already have one, skip to step 2
 
 ### Step 2: Install Reddit Profile Wipe
 
-[![Install Reddit Profile Wipe](https://img.shields.io/badge/Install-Reddit%20Profile%20Wipe-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-profile-wipe/raw/main/reddit-profile-wipe.user.js)
+[![Install Reddit Profile Wipe](https://img.shields.io/badge/Install-Reddit%20Profile%20Wipe-d93a00?style=for-the-badge)](https://github.com/tphira612/reddit-profile-wipe/releases/latest/download/reddit-profile-wipe.user.js)
 
 Click the button above, then click **Install** on the page that opens. Updates install automatically.
 
@@ -136,6 +136,12 @@ install page, before you click Install.
 - ⚠️ Copies that other sites or people already saved can't be removed by any tool.
 - ⚠️ Automating actions on your account is at your own risk under Reddit's terms. The script stays inside the
   rate limit Reddit sets, but no tool can guarantee how Reddit treats it.
+
+## Publishing updates (maintainers)
+
+Raise `@version` at the top of `reddit-profile-wipe.user.js` and push to `main`. A GitHub Action publishes it as a
+new release, which is what the Install button and everyone's automatic updates download. A push without a
+version bump doesn't reach users.
 
 ## License
 
