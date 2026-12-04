@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit Profile Wipe
 // @namespace    reddit-profile-wipe
-// @version      4.4.0
+// @version      4.5.0
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -38,6 +38,7 @@
   let gapMs = 2000;              // current gap between requests (adapts)
   let budgetShown = false;
   let strikes = 0;               // consecutive "too many requests" answers
+  let quickStart = 4;            // the first few requests go at 1/sec so results show up right away
   const SORTS = ['new', 'top', 'controversial', 'hot']; // Reddit lists ~1000 items per sort
 
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -90,7 +91,8 @@
       if (stopRequested) throw new Error('stopped');
       await waitOutCooldown();
       if (stopRequested) throw new Error('stopped');
-      const gap = lastReq + gapMs - Date.now();
+      const gap = lastReq + (quickStart > 0 ? MIN_GAP_MS : gapMs) - Date.now();
+      if (quickStart > 0) quickStart--;
       if (gap > 0) await waitFor(gap);
       lastReq = Date.now();
 
@@ -181,18 +183,13 @@
     if (!me || !modhash) throw new Error('Not logged in. Log in to Reddit in this browser and try again.');
   }
 
-  async function collect(kind, sort) {
-    const items = [];
-    let after = null;
-    do {
-      let url = `/user/${me}/${kind}.json?limit=100&raw_json=1&sort=${sort}`;
-      if (sort === 'top' || sort === 'controversial') url += '&t=all';
-      if (after) url += `&after=${after}`;
-      const page = await request(url);
-      items.push(...page.data.children.map(c => c.data));
-      after = page.data.after;
-    } while (after && !stopRequested);
-    return items;
+  // Reads one page (up to 100 items) of one of your profile lists.
+  async function fetchPage(kind, sort, after) {
+    let url = `/user/${me}/${kind}.json?limit=100&raw_json=1&sort=${sort}`;
+    if (sort === 'top' || sort === 'controversial') url += '&t=all';
+    if (after) url += `&after=${after}`;
+    const page = await request(url);
+    return { items: page.data.children.map(c => c.data), after: page.data.after };
   }
 
   const randomText = () =>
@@ -222,6 +219,7 @@
     const cutoff = opts.olderThan > 0 ? Date.now() / 1000 - opts.olderThan * 86400 : Infinity;
     const subs = new Set(opts.subreddits);
     const failed = new Set();
+    const removed = new Set(); // deleted this run (Reddit's list can show them for a moment)
     let total = startTotal;
     let listedAny = false;
     const EMPTY_HINT = 'Reddit returned empty lists for your profile, even though you are logged in. ' +
@@ -235,7 +233,8 @@
       d.author === me &&
       d.created_utc < cutoff &&
       (!subs.size || subs.has(d.subreddit.toLowerCase())) &&
-      !failed.has(d.name);
+      !failed.has(d.name) &&
+      !removed.has(d.name);
 
     // Keep doing passes: deleting items lets older ones past the ~1000 cap appear.
     for (let pass = 1; !stopRequested; pass++) {
@@ -245,40 +244,56 @@
       for (const kind of kinds) {
         for (const sort of SORTS) {
           if (stopRequested) break;
-          log(`Scanning ${LABEL[kind]}${sort === 'new' ? '' : ` (${sort})`}...`);
-          const items = await collect(kind, sort);
-          if (items.length) listedAny = true;
-          if (sort === 'new' && pass === 1) {
-            const c = items.filter(d => d.name.startsWith('t1_')).length;
-            const more = items.length >= 990 ? '+' : '';
-            log(`Reddit listed ${items.length}${more} item(s) in ${LABEL[kind]} (${c} comments, ${items.length - c} posts).`);
-          }
-          // Reddit lists at most ~1000 items per sort. If "new" returned fewer, it listed everything,
-          // so the other sort orders would only repeat it and waste requests.
-          const listedEverything = sort === 'new' && items.length < 990;
-          for (const d of items) {
-            if (stopRequested) break;
-            if (seen.has(d.name) || !matches(d)) continue;
-            seen.add(d.name);
-            if (opts.dryRun) {
-              log(`would delete  ${describe(d)}`);
-              n++;
-              continue;
-            }
-            try {
-              await wipe(d, opts.overwrite);
-              n++;
-              total++;
-              setCount(total);
-              saveJob(opts, total);
-              log(`deleted  ${describe(d)}`);
-            } catch (e) {
+          // Page by page: each page is handled as soon as it arrives, so deleting starts within
+          // seconds instead of after reading your whole history. Deleted items drop out of the
+          // list, so the next read starts after the last item that is still there.
+          let cursor = null, pageNo = 1, listed = 0, comments = 0;
+          while (!stopRequested) {
+            log(`Reading ${LABEL[kind]}${sort === 'new' ? '' : ` (${sort})`}, page ${pageNo}...`);
+            const page = await fetchPage(kind, sort, cursor);
+            const fresh = page.items.filter(d => !seen.has(d.name));
+            listed += fresh.length;
+            comments += fresh.filter(d => d.name.startsWith('t1_')).length;
+            if (fresh.length) listedAny = true;
+            let lastKept = null;
+            for (const d of page.items) {
               if (stopRequested) break;
-              failed.add(d.name);
-              log(`FAILED  ${describe(d)} (${e.message})`);
+              if (seen.has(d.name)) { if (!removed.has(d.name)) lastKept = d.name; continue; }
+              seen.add(d.name);
+              if (!matches(d)) { lastKept = d.name; continue; }
+              if (opts.dryRun) {
+                log(`would delete  ${describe(d)}`);
+                n++;
+                lastKept = d.name;
+                continue;
+              }
+              try {
+                await wipe(d, opts.overwrite);
+                removed.add(d.name);
+                n++;
+                total++;
+                setCount(total);
+                saveJob(opts, total);
+                log(`deleted  ${describe(d)}`);
+              } catch (e) {
+                if (stopRequested) break;
+                failed.add(d.name);
+                lastKept = d.name;
+                log(`FAILED  ${describe(d)} (${e.message})`);
+              }
             }
+            if (!page.after) break;                     // that was the last page
+            if (!fresh.length) cursor = page.after;     // nothing new (Reddit's list can lag a moment): move on
+            else if (lastKept) cursor = lastKept;       // continue after the last item still listed
+            // else everything on the page was deleted: read the same spot again
+            pageNo++;
           }
-          if (listedEverything) break;
+          if (sort === 'new' && pass === 1) {
+            log(`Read ${listed} item(s) from ${LABEL[kind]} (${comments} comments, ${listed - comments} posts).`);
+          }
+          // Reddit lists at most ~1000 items per sort. If "new" had fewer, it covered everything,
+          // so the other sort orders would only repeat it and waste requests.
+          if (sort === 'new' && listed < 990) break;
           allListed = false; // needed the extra sort orders, so more may be hiding past the cap
         }
       }
