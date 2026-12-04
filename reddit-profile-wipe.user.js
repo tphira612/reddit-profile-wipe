@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit Profile Wipe
 // @namespace    reddit-profile-wipe
-// @version      4.3.0
+// @version      4.3.1
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -220,6 +220,11 @@
     const subs = new Set(opts.subreddits);
     const failed = new Set();
     let total = startTotal;
+    let listedAny = false;
+    const EMPTY_HINT = 'Reddit returned an empty list of your posts and comments, even though you are logged in. ' +
+      'This usually means your profile hides content from others (the "Showing all content" bar on your profile). ' +
+      'Reddit then hides it from this tool too. Fix: Settings > Profile > "Content and activity" (or "Curate your profile") > show all, ' +
+      'run the wipe, then switch it back.';
     setCount(total);
     if (!opts.dryRun) saveJob(opts, total);
 
@@ -239,6 +244,10 @@
           if (stopRequested) break;
           log(`Scanning ${kind === 'submitted' ? 'posts' : 'comments'}${sort === 'new' ? '' : ` (${sort})`}...`);
           const items = await collect(kind, sort);
+          if (items.length) listedAny = true;
+          if (sort === 'new' && pass === 1) {
+            log(`Reddit listed ${items.length}${items.length >= 990 ? '+' : ''} ${kind === 'submitted' ? 'post(s)' : 'comment(s)'}.`);
+          }
           // Reddit lists at most ~1000 items per sort. If "new" returned fewer, it listed everything,
           // so the other sort orders would only repeat it and waste requests.
           const listedEverything = sort === 'new' && items.length < 990;
@@ -268,6 +277,7 @@
           allListed = false; // needed the extra sort orders, so more may be hiding past the cap
         }
       }
+      if (pass === 1 && !listedAny && startTotal === 0) log(`Note: ${EMPTY_HINT}`);
       if (opts.dryRun) { log(`Dry run: ${n} item(s) would be deleted.`); return; }
       if (n === 0 || allListed) break;
       log(`Pass ${pass} deleted ${n}. Checking again for anything left...`);

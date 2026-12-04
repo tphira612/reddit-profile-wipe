@@ -106,6 +106,7 @@ Reddit only lists your newest ~1,000 items at a time. If you have more than that
 | No **Wipe** button | It only shows on your own profile page (`reddit.com/user/your-name`). Also make sure the userscript manager and the script are both turned on. On Chrome or Edge, turn on **Allow User Scripts** (see Step 1). Refresh the page. |
 | "Not logged in" | Log in to Reddit in that tab, refresh, and try again. |
 | "Reddit refused the request (403)" | Go to [old.reddit.com](https://old.reddit.com) (same login) and use the Wipe button there. |
+| "Done. 0 item(s) deleted" but you have posts or comments | Your profile probably hides content from others (you'll see a **Showing all content** bar on your profile). Reddit hides that content from this tool too. Go to **Settings → Profile → Content and activity** (or **Curate your profile**), choose to show everything, run the wipe, then switch it back. |
 | Some items say FAILED | Click **Start** again later. Items in removed, archived or locked threads can sometimes fail. |
 | Reddit shows "429 Too Many Requests" | Reddit is temporarily blocking your browser for too many requests. Wait 10–15 minutes without refreshing, then try again. The script waits too, in every tab. |
 | It stopped partway | Click **Start** again and it continues with what's left. A refresh resumes automatically (within 30 minutes, in the same tab). |
