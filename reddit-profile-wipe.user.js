@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Reddit Profile Wipe
 // @namespace    reddit-profile-wipe
-// @version      4.3.1
+// @version      4.4.0
 // @author       tphira612
 // @description  Mass delete or overwrite your own Reddit comments and posts, right from reddit.com. No API keys.
 // @match        https://www.reddit.com/*
@@ -213,22 +213,25 @@
   }
 
   async function run(opts, startTotal = 0) {
-    const kinds = [];
+    // Lists to read. "overview" (posts and comments together) comes first: for some accounts Reddit
+    // returns an empty Comments list while Overview still has everything. Duplicates are skipped.
+    const kinds = ['overview'];
     if (opts.comments) kinds.push('comments');
     if (opts.posts) kinds.push('submitted');
+    const LABEL = { overview: 'your Overview', comments: 'comments', submitted: 'posts' };
     const cutoff = opts.olderThan > 0 ? Date.now() / 1000 - opts.olderThan * 86400 : Infinity;
     const subs = new Set(opts.subreddits);
     const failed = new Set();
     let total = startTotal;
     let listedAny = false;
-    const EMPTY_HINT = 'Reddit returned an empty list of your posts and comments, even though you are logged in. ' +
-      'This usually means your profile hides content from others (the "Showing all content" bar on your profile). ' +
-      'Reddit then hides it from this tool too. Fix: Settings > Profile > "Content and activity" (or "Curate your profile") > show all, ' +
-      'run the wipe, then switch it back.';
+    const EMPTY_HINT = 'Reddit returned empty lists for your profile, even though you are logged in. ' +
+      'If your profile hides content from others (a "Showing all content" bar on your profile), set it to show everything ' +
+      'in Settings > Profile, run the wipe, then switch it back. Otherwise please open an issue on GitHub.';
     setCount(total);
     if (!opts.dryRun) saveJob(opts, total);
 
     const matches = d =>
+      (d.name.startsWith('t1_') ? opts.comments : opts.posts) &&
       d.author === me &&
       d.created_utc < cutoff &&
       (!subs.size || subs.has(d.subreddit.toLowerCase())) &&
@@ -242,11 +245,13 @@
       for (const kind of kinds) {
         for (const sort of SORTS) {
           if (stopRequested) break;
-          log(`Scanning ${kind === 'submitted' ? 'posts' : 'comments'}${sort === 'new' ? '' : ` (${sort})`}...`);
+          log(`Scanning ${LABEL[kind]}${sort === 'new' ? '' : ` (${sort})`}...`);
           const items = await collect(kind, sort);
           if (items.length) listedAny = true;
           if (sort === 'new' && pass === 1) {
-            log(`Reddit listed ${items.length}${items.length >= 990 ? '+' : ''} ${kind === 'submitted' ? 'post(s)' : 'comment(s)'}.`);
+            const c = items.filter(d => d.name.startsWith('t1_')).length;
+            const more = items.length >= 990 ? '+' : '';
+            log(`Reddit listed ${items.length}${more} item(s) in ${LABEL[kind]} (${c} comments, ${items.length - c} posts).`);
           }
           // Reddit lists at most ~1000 items per sort. If "new" returned fewer, it listed everything,
           // so the other sort orders would only repeat it and waste requests.
